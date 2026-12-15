@@ -1,13 +1,19 @@
 package com.example.analisedevendasapp;
 
 import android.os.Bundle;
-import android.widget.*;
-import android.content.SharedPreferences;
-import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.Spinner;
+import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 public class AnaliseActivity extends AppCompatActivity {
 
@@ -21,13 +27,19 @@ public class AnaliseActivity extends AppCompatActivity {
     // ==========================
     // DADOS
     // ==========================
-    SharedPreferences preferences;
-    ArrayList<String> produtos;
+    ProdutoRepository repository;
+
+    private static final String TODAS_CATEGORIAS = "Todas as categorias";
+    private static final String RELATORIO_RESUMO = "Resumo Geral";
+    private static final String RELATORIO_CATEGORIA = "Por Categoria";
+    private static final String RELATORIO_PRODUTO = "Por Produto";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_analise);
+
+        repository = new ProdutoRepository(this);
 
         // ==========================
         // CONEXÃO COM ELEMENTOS
@@ -47,25 +59,24 @@ public class AnaliseActivity extends AppCompatActivity {
 
         // Spinner de categorias (inclui opção geral)
         ArrayList<String> categorias = new ArrayList<>();
-        categorias.add("Todas as categorias");
-
-        String[] categoriasArray = getResources().getStringArray(R.array.categorias);
-        categorias.addAll(Arrays.asList(categoriasArray));
+        categorias.add(TODAS_CATEGORIAS);
+        categorias.addAll(Arrays.asList(
+                getResources().getStringArray(R.array.categorias)));
 
         ArrayAdapter<String> adapterCategoria = new ArrayAdapter<>(
                 this,
                 android.R.layout.simple_spinner_item,
                 categorias
         );
-
-        adapterCategoria.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        adapterCategoria.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item);
         spinnerCategoriaFiltro.setAdapter(adapterCategoria);
 
         // Tipos de relatório
         String[] tipos = {
-                "Resumo Geral",
-                "Por Categoria",
-                "Por Produto"
+                RELATORIO_RESUMO,
+                RELATORIO_CATEGORIA,
+                RELATORIO_PRODUTO
         };
 
         ArrayAdapter<String> adapterTipo = new ArrayAdapter<>(
@@ -73,164 +84,203 @@ public class AnaliseActivity extends AppCompatActivity {
                 android.R.layout.simple_spinner_item,
                 tipos
         );
-
-        adapterTipo.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        adapterTipo.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item);
         spinnerRelatorio.setAdapter(adapterTipo);
 
-        // ==========================
-        // CARREGAR DADOS SALVOS
-        // ==========================
-        preferences = getSharedPreferences("produtos", MODE_PRIVATE);
-        produtos = new ArrayList<>();
-
-        Set<String> set = preferences.getStringSet("lista", new HashSet<>());
-        produtos.addAll(set);
-
-        // Botão voltar
         botaoVoltar.setOnClickListener(v -> finish());
+        botaoGerar.setOnClickListener(v -> gerarRelatorio());
+    }
+
+    // ==========================
+    // GERAÇÃO DO RELATÓRIO
+    // ==========================
+    private void gerarRelatorio() {
+        String tipo = spinnerRelatorio.getSelectedItem().toString();
+        String categoriaFiltro = spinnerCategoriaFiltro.getSelectedItem().toString();
+
+        // Filtro exato por categoria (equals, não "contains").
+        List<Produto> produtos = new ArrayList<>();
+        for (Produto produto : repository.listar()) {
+            if (TODAS_CATEGORIAS.equals(categoriaFiltro)
+                    || categoriaFiltro.equals(produto.getCategoria())) {
+                produtos.add(produto);
+            }
+        }
+
+        if (produtos.isEmpty()) {
+            textTotal.setText("Nenhum produto para analisar.");
+            textCategoria.setText(TODAS_CATEGORIAS.equals(categoriaFiltro)
+                    ? "Cadastre um produto na tela inicial para ver a análise."
+                    : "Nenhum produto na categoria \"" + categoriaFiltro + "\".");
+            textRanking.setText("");
+            return;
+        }
 
         // ==========================
-        // GERAR RELATÓRIO
+        // TOTAIS (com quantidade)
         // ==========================
-        botaoGerar.setOnClickListener(v -> {
+        double totalCusto = 0;
+        double totalReceita = 0;
+        double totalLucro = 0;
+        int totalUnidades = 0;
 
-            String tipo = spinnerRelatorio.getSelectedItem().toString();
-            String categoriaFiltro = spinnerCategoriaFiltro.getSelectedItem().toString();
+        Produto maisLucrativo = null;
+        Produto menorLucro = null;
+        Map<String, Integer> unidadesPorCategoria = new LinkedHashMap<>();
 
-            double totalLucro = 0;
-            double totalCompra = 0;
-            int quantidade = 0;
+        for (Produto p : produtos) {
+            totalCusto += p.getCustoTotal();
+            totalReceita += p.getReceitaTotal();
+            totalLucro += p.getLucroTotal();
+            totalUnidades += p.getQuantidade();
 
-            double maiorLucro = Double.MIN_VALUE;
-            String produtoMaisLucrativo = "";
-
-            double menorLucro = Double.MAX_VALUE;
-            String produtoMenorLucro = "";
-
-            HashMap<String, Double> lucroPorProduto = new HashMap<>();
-            HashMap<String, Integer> contagemCategorias = new HashMap<>();
-
-            // ==========================
-            // PROCESSAMENTO DOS DADOS
-            // ==========================
-            for (String item : produtos) {
-
-                // Filtro por categoria
-                if (!categoriaFiltro.equals("Todas as categorias")) {
-                    if (!item.contains(categoriaFiltro)) continue;
-                }
-
-                try {
-                    // EXTRAIR CATEGORIA
-                    String categoria = item.split("\\|")[1].split("\n")[0].trim();
-
-                    // Contagem de categorias
-                    contagemCategorias.put(
-                            categoria,
-                            contagemCategorias.getOrDefault(categoria, 0) + 1
-                    );
-
-                    // EXTRAIR COMPRA
-                    double compra = Double.parseDouble(
-                            item.split("Compra: R\\$")[1].split("\\|")[0]
-                                    .replace(",", ".").trim()
-                    );
-
-                    // EXTRAIR LUCRO
-                    double lucro = Double.parseDouble(
-                            item.split("Lucro: R\\$")[1]
-                                    .replace(",", ".").trim()
-                    );
-
-                    String nomeProduto = item.split("\\|")[0].trim();
-
-                    totalLucro += lucro;
-                    totalCompra += compra;
-                    quantidade++;
-
-                    lucroPorProduto.put(nomeProduto, lucro);
-
-                    // Produto com maior lucro
-                    if (lucro > maiorLucro) {
-                        maiorLucro = lucro;
-                        produtoMaisLucrativo = nomeProduto;
-                    }
-
-                    // Produto com menor lucro
-                    if (lucro < menorLucro) {
-                        menorLucro = lucro;
-                        produtoMenorLucro = nomeProduto;
-                    }
-
-                } catch (Exception e) {
-                    // Ignora erros de formatação de dados
-                }
+            // Comparação com null: funciona mesmo se todos derem prejuízo.
+            if (maisLucrativo == null
+                    || p.getLucroTotal() > maisLucrativo.getLucroTotal()) {
+                maisLucrativo = p;
+            }
+            if (menorLucro == null
+                    || p.getLucroTotal() < menorLucro.getLucroTotal()) {
+                menorLucro = p;
             }
 
-            // ==========================
-            // CATEGORIA MAIS UTILIZADA
-            // ==========================
-            String categoriaMaisUsada = "-";
-            int maiorQtd = 0;
+            unidadesPorCategoria.merge(p.getCategoria(), p.getQuantidade(),
+                    Integer::sum);
+        }
 
-            for (Map.Entry<String, Integer> entry : contagemCategorias.entrySet()) {
-                if (entry.getValue() > maiorQtd) {
-                    maiorQtd = entry.getValue();
-                    categoriaMaisUsada = entry.getKey();
-                }
+        // Margem de lucro = lucro / receita (preço de venda).
+        // Markup = lucro / custo (preço de compra). São coisas diferentes.
+        double margem = totalReceita > 0 ? (totalLucro / totalReceita) * 100 : 0;
+        double markup = totalCusto > 0 ? (totalLucro / totalCusto) * 100 : 0;
+
+        // Categoria com mais unidades vendidas
+        String categoriaMaisUsada = "-";
+        int maiorQtd = 0;
+        for (Map.Entry<String, Integer> entry : unidadesPorCategoria.entrySet()) {
+            if (entry.getValue() > maiorQtd) {
+                maiorQtd = entry.getValue();
+                categoriaMaisUsada = entry.getKey();
             }
+        }
 
-            // ==========================
-            // MARGEM DE LUCRO
-            // ==========================
-            double margem = 0;
-            if (totalCompra > 0) {
-                margem = (totalLucro / totalCompra) * 100;
-            }
+        // Cor do resultado conforme o lucro
+        int cor;
+        if (totalLucro > 200) {
+            cor = android.R.color.holo_green_dark;
+        } else if (totalLucro > 50) {
+            cor = android.R.color.holo_orange_dark;
+        } else {
+            cor = android.R.color.holo_red_dark;
+        }
+        textTotal.setTextColor(getResources().getColor(cor, getTheme()));
 
-            // ==========================
-            // TOP 3 PRODUTOS
-            // ==========================
-            List<Map.Entry<String, Double>> listaOrdenada = new ArrayList<>(lucroPorProduto.entrySet());
-            listaOrdenada.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+        textTotal.setText(
+                "💰 Lucro: " + Moeda.formatar(totalLucro)
+                        + "\n📈 Margem de lucro: " + Moeda.formatarPercentual(margem)
+                        + " (sobre a venda)"
+                        + "\n🏷️ Markup: " + Moeda.formatarPercentual(markup)
+                        + " (sobre o custo)"
+                        + "\n🧾 Receita: " + Moeda.formatar(totalReceita)
+                        + " | Custo: " + Moeda.formatar(totalCusto)
+        );
 
-            StringBuilder top3 = new StringBuilder();
+        textCategoria.setText("📦 Categoria mais vendida: " + categoriaMaisUsada
+                + " (" + maiorQtd + " un.)");
 
-            for (int i = 0; i < Math.min(3, listaOrdenada.size()); i++) {
-                top3.append((i + 1)).append("º ")
-                        .append(listaOrdenada.get(i).getKey())
-                        .append(" (R$ ")
-                        .append(String.format("%.2f", listaOrdenada.get(i).getValue()))
-                        .append(")\n");
-            }
+        // ==========================
+        // DETALHE CONFORME O TIPO
+        // ==========================
+        switch (tipo) {
+            case RELATORIO_CATEGORIA:
+                textRanking.setText(relatorioPorCategoria(produtos));
+                break;
+            case RELATORIO_PRODUTO:
+                textRanking.setText(relatorioPorProduto(produtos));
+                break;
+            case RELATORIO_RESUMO:
+            default:
+                textRanking.setText(relatorioResumo(
+                        produtos, totalUnidades, maisLucrativo, menorLucro));
+                break;
+        }
+    }
 
-            // ==========================
-            // DEFINIÇÃO DE COR DO RESULTADO
-            // ==========================
-            if (totalLucro > 200) {
-                textTotal.setTextColor(getResources().getColor(android.R.color.holo_green_dark));
-            } else if (totalLucro > 50) {
-                textTotal.setTextColor(getResources().getColor(android.R.color.holo_orange_dark));
-            } else {
-                textTotal.setTextColor(getResources().getColor(android.R.color.holo_red_dark));
-            }
+    private String relatorioResumo(List<Produto> produtos, int totalUnidades,
+                                   Produto maisLucrativo, Produto menorLucro) {
+        List<Produto> ordenados = ordenarPorLucro(produtos);
 
-            // ==========================
-            // EXIBIÇÃO DOS RESULTADOS
-            // ==========================
-            textTotal.setText(
-                    "💰 Lucro: R$ " + String.format("%.2f", totalLucro) +
-                            "\n📈 Margem: " + String.format("%.1f", margem) + "%"
-            );
+        StringBuilder top3 = new StringBuilder();
+        for (int i = 0; i < Math.min(3, ordenados.size()); i++) {
+            Produto p = ordenados.get(i);
+            top3.append(i + 1).append("º ").append(p.getNome())
+                    .append(" (").append(Moeda.formatar(p.getLucroTotal()))
+                    .append(")\n");
+        }
 
-            textCategoria.setText("📦 Categoria mais usada: " + categoriaMaisUsada);
+        return "📊 Produtos cadastrados: " + produtos.size()
+                + " (" + totalUnidades + " unidades vendidas)"
+                + "\n\n🏆 Produto destaque:\n" + maisLucrativo.getNome()
+                + " (" + Moeda.formatar(maisLucrativo.getLucroTotal()) + ")"
+                + "\n\n⚠️ Menor lucro:\n" + menorLucro.getNome()
+                + " (" + Moeda.formatar(menorLucro.getLucroTotal()) + ")"
+                + "\n\n📈 Top 3 produtos:\n" + top3;
+    }
 
-            textRanking.setText(
-                    "📊 Quantidade de produtos: " + quantidade +
-                            "\n\n🏆 Produto destaque:\n" + produtoMaisLucrativo +
-                            "\n\n⚠️ Menor lucro:\n" + produtoMenorLucro +
-                            "\n\n📈 Top 3 produtos:\n" + top3
-            );
-        });
+    private String relatorioPorCategoria(List<Produto> produtos) {
+        // categoria -> [lucro, receita, custo, unidades, itens]
+        Map<String, double[]> porCategoria = new LinkedHashMap<>();
+        for (Produto p : produtos) {
+            double[] valores = porCategoria.computeIfAbsent(
+                    p.getCategoria(), c -> new double[5]);
+            valores[0] += p.getLucroTotal();
+            valores[1] += p.getReceitaTotal();
+            valores[2] += p.getCustoTotal();
+            valores[3] += p.getQuantidade();
+            valores[4] += 1;
+        }
+
+        List<Map.Entry<String, double[]>> ordenadas =
+                new ArrayList<>(porCategoria.entrySet());
+        ordenadas.sort((a, b) -> Double.compare(b.getValue()[0], a.getValue()[0]));
+
+        StringBuilder texto = new StringBuilder("📦 Lucro por categoria:\n");
+        for (Map.Entry<String, double[]> entry : ordenadas) {
+            double[] v = entry.getValue();
+            double margem = v[1] > 0 ? (v[0] / v[1]) * 100 : 0;
+            texto.append("\n• ").append(entry.getKey())
+                    .append("\n   Lucro: ").append(Moeda.formatar(v[0]))
+                    .append(" | Margem: ").append(Moeda.formatarPercentual(margem))
+                    .append("\n   ").append((int) v[4]).append(" produto(s), ")
+                    .append((int) v[3]).append(" unidade(s)")
+                    .append(" | Receita: ").append(Moeda.formatar(v[1]))
+                    .append(" | Custo: ").append(Moeda.formatar(v[2]))
+                    .append("\n");
+        }
+        return texto.toString();
+    }
+
+    private String relatorioPorProduto(List<Produto> produtos) {
+        List<Produto> ordenados = ordenarPorLucro(produtos);
+
+        StringBuilder texto = new StringBuilder("🏆 Ranking de produtos (maior lucro primeiro):\n");
+        for (int i = 0; i < ordenados.size(); i++) {
+            Produto p = ordenados.get(i);
+            texto.append("\n").append(i + 1).append("º ").append(p.getNome())
+                    .append(" (").append(p.getCategoria()).append(")")
+                    .append("\n   Lucro: ").append(Moeda.formatar(p.getLucroTotal()))
+                    .append(" = ").append(Moeda.formatar(p.getLucroUnitario()))
+                    .append(" x ").append(p.getQuantidade()).append(" un.")
+                    .append("\n   Compra: ").append(Moeda.formatar(p.getPrecoCompra()))
+                    .append(" | Venda: ").append(Moeda.formatar(p.getPrecoVenda()))
+                    .append("\n");
+        }
+        return texto.toString();
+    }
+
+    private List<Produto> ordenarPorLucro(List<Produto> produtos) {
+        List<Produto> ordenados = new ArrayList<>(produtos);
+        ordenados.sort(Comparator.comparingDouble(Produto::getLucroTotal).reversed());
+        return ordenados;
     }
 }
