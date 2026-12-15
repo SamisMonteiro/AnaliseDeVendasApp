@@ -21,7 +21,14 @@
         android:text="📦 Produtos Cadastrados"
         android:textSize="22sp"
         android:textStyle="bold"
-        android:layout_marginBottom="16dp"/>
+        android:layout_marginBottom="4dp"/>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Toque num produto para editar • Toque longo para excluir"
+        android:textSize="13sp"
+        android:layout_marginBottom="12dp"/>
 
     <!-- ==========================
          LISTA DE PRODUTOS

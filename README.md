@@ -13,26 +13,26 @@ Aplicativo desenvolvido em Java no Android Studio com o objetivo de realizar cad
   - Categoria
   - Preço de compra
   - Preço de venda
-- Cálculo automático de lucro
-- Armazenamento local dos dados (SharedPreferences)
+  - Quantidade vendida
+- Validação dos campos (preços e quantidade), sem fechar o app com valor inválido
+- Cálculo automático de lucro por unidade e total (considerando a quantidade)
+- Armazenamento local dos dados em JSON (SharedPreferences), com migração automática dos dados salvos no formato antigo
 - Listagem de produtos organizados por categoria
-- Dashboard com análise de vendas:
-  - Lucro total
-  - Margem de lucro
-  - Produto mais lucrativo
-  - Produto com menor lucro
-  - Ranking (Top 3 produtos)
-  - Categoria mais utilizada
+- Edição de produto (toque no item da lista) e exclusão com confirmação (toque longo)
+- Dashboard com análise de vendas, com filtro por categoria e três tipos de relatório:
+  - Resumo Geral: lucro total, margem de lucro (sobre a venda), markup (sobre o custo), produto mais lucrativo, produto com menor lucro e Top 3
+  - Por Categoria: lucro, margem, receita e custo de cada categoria
+  - Por Produto: ranking completo de produtos pelo lucro
 
 ---
 
 ## Como testar
 
 1. Abra o aplicativo
-2. Cadastre um produto
-3. Acesse a tela "Ver produtos cadastrados"
-4. Acesse a tela "Análise de Produtos"
-5. Visualize os dados calculados automaticamente
+2. Cadastre um produto (nome, categoria, preços e quantidade vendida)
+3. Acesse a tela "Ver produtos cadastrados" — toque num produto para editar, toque longo para excluir
+4. Acesse a tela "Análise de Vendas", escolha o tipo de relatório e o filtro de categoria
+5. Toque em "Gerar Análise" e visualize os dados calculados automaticamente
 
 ---
 
@@ -60,13 +60,15 @@ O projeto foi desenvolvido como trabalho acadêmico com o objetivo de aplicar co
 
 - Java
 - Android Studio
-- SharedPreferences
+- SharedPreferences (dados salvos em JSON)
 
 ---
 
 ## Interface do App
 
-![App Screenshot](https://github.com/SamisMonteiro/AnaliseDeVendasApp/blob/master/app-preview2.png https://github.com/SamisMonteiro/AnaliseDeVendasApp/blob/master/app-preview.png)
+![Tela do aplicativo](app-preview.png)
+
+![Tela de análise do aplicativo](app-preview2.png)
 
 ---
 

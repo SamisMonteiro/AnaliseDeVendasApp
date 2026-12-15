@@ -19,6 +19,7 @@
              TÍTULO DA TELA
         ========================== -->
         <TextView
+            android:id="@+id/textTitulo"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Cadastro de Produtos"
@@ -61,6 +62,15 @@
             android:layout_height="wrap_content"
             android:hint="Preço de venda"
             android:inputType="numberDecimal"
+            android:layout_marginBottom="12dp"/>
+
+        <!-- Quantidade vendida -->
+        <EditText
+            android:id="@+id/editQuantidade"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Quantidade vendida"
+            android:inputType="number"
             android:layout_marginBottom="20dp"/>
 
         <!-- ==========================
